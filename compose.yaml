@@ -1,0 +1,32 @@
+name: serverless-webhook-pipeline
+
+services:
+  localstack:
+    image: docker.io/localstack/localstack:4.14.0
+    container_name: webhook-pipeline-localstack
+    ports:
+      - "127.0.0.1:${LOCALSTACK_PORT:-4660}:4566"
+    environment:
+      SERVICES: apigateway,cloudformation,dynamodb,events,iam,kms,lambda,logs,s3,sqs,ssm,sts
+      # LocalStack starts one container per Lambda function through this socket. Those
+      # containers call back into LocalStack, so they have to join the same named network.
+      DOCKER_HOST: unix:///var/run/docker.sock
+      MAIN_CONTAINER_NAME: webhook-pipeline-localstack
+      LAMBDA_DOCKER_NETWORK: webhook-pipeline-net
+      # Seconds to wait for a function container to start, including the first image pull.
+      LAMBDA_RUNTIME_ENVIRONMENT_TIMEOUT: "180"
+    volumes:
+      # Docker: /var/run/docker.sock. Rootless podman: the user socket (the Makefile finds it).
+      - "${CONTAINER_SOCK:-/var/run/docker.sock}:/var/run/docker.sock"
+    security_opt:
+      # Lets the container use the socket on hosts with SELinux enforcing.
+      - label=disable
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4566/_localstack/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+networks:
+  default:
+    name: webhook-pipeline-net

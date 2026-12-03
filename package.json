@@ -1,0 +1,33 @@
+{
+  "name": "serverless-webhook-pipeline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Signed webhook ingest, EventBridge fan-out to SQS workers and a DynamoDB current-state view, run on LocalStack",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test --test-reporter=spec \"test/unit/**/*.test.mjs\"",
+    "test:integration": "node --test --test-reporter=spec --test-concurrency=1 \"test/integration/**/*.test.mjs\""
+  },
+  "devDependencies": {
+    "@aws-sdk/client-cloudformation": "3.1105.0",
+    "@aws-sdk/client-cloudwatch-logs": "3.1105.0",
+    "@aws-sdk/client-dynamodb": "3.1105.0",
+    "@aws-sdk/client-eventbridge": "3.1105.0",
+    "@aws-sdk/client-iam": "3.1105.0",
+    "@aws-sdk/client-sqs": "3.1105.0",
+    "@aws-sdk/client-ssm": "3.1105.0",
+    "@aws-sdk/lib-dynamodb": "3.1105.0",
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "globals": "17.15.0",
+    "prettier": "3.10.1"
+  },
+  "overrides": {
+    "@aws-sdk/util-dynamodb": "3.996.7"
+  }
+}
