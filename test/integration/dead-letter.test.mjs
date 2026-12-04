@@ -4,9 +4,15 @@ import { test } from "node:test";
 import { promisify } from "node:util";
 import {
   DeleteMessageCommand,
+  GetQueueAttributesCommand,
   ReceiveMessageCommand,
   SendMessageBatchCommand,
 } from "@aws-sdk/client-sqs";
+import {
+  InvokeCommand,
+  LambdaClient,
+  ListEventSourceMappingsCommand,
+} from "@aws-sdk/client-lambda";
 import { DeleteCommand, PutCommand } from "@aws-sdk/lib-dynamodb";
 import { peek } from "../../scripts/lib/redrive.mjs";
 import {
@@ -57,7 +63,49 @@ async function removeFromDeadLetterQueue(marker) {
   }
 }
 
-test("a poison message reaches the dead letter queue without blocking the rest of its batch", async () => {
+test("the deployed worker returns only the failed record from a mixed batch", async () => {
+  const valid = shipmentEvent();
+  const records = [
+    { messageId: "bad", body: "invalid payload" },
+    { messageId: "good", body: envelopeFor(valid) },
+  ];
+  const lambda = new LambdaClient({});
+  const functionName = `${stack.stackName}-worker`;
+  try {
+    const queue = await sqs.send(
+      new GetQueueAttributesCommand({
+        QueueUrl: stack.StateQueueUrl,
+        AttributeNames: ["QueueArn"],
+      }),
+    );
+    const mappings = await lambda.send(
+      new ListEventSourceMappingsCommand({
+        FunctionName: functionName,
+        EventSourceArn: queue.Attributes.QueueArn,
+      }),
+    );
+    assert.ok(
+      mappings.EventSourceMappings.some((mapping) =>
+        mapping.FunctionResponseTypes?.includes("ReportBatchItemFailures"),
+      ),
+    );
+    const result = await lambda.send(
+      new InvokeCommand({
+        FunctionName: functionName,
+        Payload: Buffer.from(JSON.stringify({ Records: records })),
+      }),
+    );
+    assert.equal(result.FunctionError, undefined);
+    assert.deepEqual(JSON.parse(Buffer.from(result.Payload).toString()), {
+      batchItemFailures: [{ itemIdentifier: "bad" }],
+    });
+    assert.equal((await stateOf("acme", valid.shipmentId)).state.version, 1);
+  } finally {
+    lambda.destroy();
+  }
+});
+
+test("SQS redrives a poison message and the two valid messages are applied", async () => {
   const since = Date.now();
   const before = shipmentEvent();
   const after = shipmentEvent();
@@ -91,14 +139,11 @@ test("a poison message reaches the dead letter queue without blocking the rest o
     "the poison message failed once per allowed receive",
   );
 
-  // Partial batch response: the good messages shared the poison message's first invocation
-  // and were deleted after it. A whole-batch failure would have handed them to the worker
-  // again on every retry.
+  // SQS chooses how to group messages for delivery, independently of the send batch.
   for (const entryId of ["before", "after"]) {
     const handled = log.filter((entry) => entry.messageId === idOf(entryId));
     assert.equal(handled.length, 1, `the "${entryId}" message was handled exactly once`);
     assert.equal(handled[0].applied, true);
-    assert.equal(handled[0].requestId, failures[0].requestId, "same invocation as the poison");
   }
 
   await removeFromDeadLetterQueue(poison);

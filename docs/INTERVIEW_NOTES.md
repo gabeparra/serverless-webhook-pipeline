@@ -580,14 +580,15 @@ transaction spans them. Whatever order I choose, the function can die in between
   `send` method that records commands and returns canned answers. No mocking library, no
   network. The signature test uses a digest computed with `openssl`, so the code is not
   checked against itself.
-- **Integration (22):** against the deployed stack. They sign and post real HTTP requests
+- **Integration (23):** against the deployed stack. They sign and post real HTTP requests
   and poll for the outcome, since the pipeline is asynchronous. Where the outcome is
   "nothing changed" (a late event is ignored), the test waits for the worker's log line for
   that event first, so it does not pass by looking too early.
 - **They run one file at a time** because the dead letter queue tests share a queue.
-- **The partial batch test** reads the worker's log to show that the two good messages were
-  in the same invocation as the poison message's first failure and were handled exactly
-  once. Their state alone would not show it: reprocessing them would be a no-op.
+- **The partial batch test** invokes the deployed worker with a deliberately mixed batch and
+  checks both its per-record response and the mapping on the queue. The queue test follows
+  actual deliveries through the worker log and DLQ. SQS can split a batch sent by a producer
+  across several invocations.
 - **The delivery order test** shuffles its events by sorting them on a SHA-256 hash of the
   seed and each position. `Math.random` cannot be seeded, so a failure it found could not
   be reproduced. With the hash, a failing seed gives the same order every time.
@@ -737,7 +738,7 @@ Decision 4.15.
 - Runtime `nodejs22.x`, ES modules, 14 KB deployment package, no bundled dependencies.
 - 20 resources in the template, 26 after the SAM transform.
 - 3 functions, 4 queues (2 work, 2 dead letter), 2 rules, 1 bus, 1 table with 1 index.
-- 77 unit tests, 22 integration tests. `make test` takes a little over two minutes once the
+- 77 unit tests, 23 integration tests. `make test` takes a little over two minutes once the
   images are pulled.
 - LocalStack 4.14.0 community, AWS SDK for JavaScript 3.1105.0, `cfn-lint` 1.61.0.
 - Replay window 300 seconds. Secrets cache 5 minutes.

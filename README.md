@@ -120,8 +120,8 @@ Unit tests are in `test/unit` and need nothing but Node. Integration tests are i
 | The worker is idempotent: the same SQS message delivered twice changes state once.                                       | integration `the same message delivered twice by SQS changes state once`                                                                                                                          |
 | An older event that arrives late never overwrites newer state.                                                           | integration `an older event that arrives late does not overwrite newer state`                                                                                                                     |
 | The final state does not depend on delivery order, even for events with equal timestamps.                                | unit `any delivery order, with duplicates, ends in the same state`; integration `two events with the same timestamp end in the same state in either arrival order`                                |
-| One poison message does not fail its batch: the other messages are applied once and deleted.                             | unit `reports only the record that failed and still handles the records after it`; integration `a poison message reaches the dead letter queue without blocking the rest of its batch`            |
-| A message that keeps failing lands in the dead letter queue after `maxReceiveCount` receives.                            | integration `a poison message reaches the dead letter queue without blocking the rest of its batch`                                                                                               |
+| One poison message does not fail its batch: the other messages are applied once and deleted.                             | integration `the deployed worker returns only the failed record from a mixed batch`; `SQS redrives a poison message and the two valid messages are applied`                                       |
+| A message that keeps failing lands in the dead letter queue after `maxReceiveCount` receives.                            | integration `SQS redrives a poison message and the two valid messages are applied`                                                                                                                |
 | A dead-lettered message goes back through once its cause is fixed.                                                       | integration `a message that failed on bad table data is applied after the data is fixed and the queue is redriven`                                                                                |
 | Rules route by `detail-type`: exceptions reach both queues, everything else only the worker's.                           | integration `an exception event is routed to both queues, any other event only to the worker's`                                                                                                   |
 | One correlation id is carried from the webhook through EventBridge and SQS into the worker's log.                        | integration `one correlation id links the webhook, the stored event, the worker's log and the state`                                                                                              |
@@ -299,7 +299,7 @@ scripts/deploy-local.sh    package, deploy, write the secrets, warm up the worke
 scripts/redrive.mjs        list the dead letter queue or move it back to the worker queue
 scripts/demo.mjs           the walk-through behind `make demo`
 test/unit/                 77 tests, no AWS
-test/integration/          22 tests against the deployed stack
+test/integration/          23 tests against the deployed stack
 docs/INTERVIEW_NOTES.md    decisions, alternatives, and the AWS concepts from first principles
 ```
 
