@@ -9,6 +9,9 @@ RUNTIME := $(firstword $(COMPOSE))
 
 # LocalStack starts the Lambda containers through this socket (see compose.yaml).
 ifeq ($(RUNTIME),podman)
+# Bake the function into its image. Copying a zip into a stopped Lambda container
+# through Podman's Docker API can fail with a broken pipe.
+export LAMBDA_PREBUILD_IMAGES := 1
 CONTAINER_SOCK ?= $(shell podman info --format '{{.Host.RemoteSocket.Path}}')
 else
 CONTAINER_SOCK ?= /var/run/docker.sock

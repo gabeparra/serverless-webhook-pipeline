@@ -11,6 +11,7 @@ services:
       # LocalStack starts one container per Lambda function through this socket. Those
       # containers call back into LocalStack, so they have to join the same named network.
       DOCKER_HOST: unix:///var/run/docker.sock
+      LAMBDA_PREBUILD_IMAGES: "${LAMBDA_PREBUILD_IMAGES:-0}"
       MAIN_CONTAINER_NAME: webhook-pipeline-localstack
       LAMBDA_DOCKER_NETWORK: webhook-pipeline-net
       # Seconds to wait for a function container to start, including the first image pull.
