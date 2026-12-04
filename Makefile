@@ -21,6 +21,7 @@ CFN_LINT_VERSION := 1.61.0
 PYTHON_IMAGE := docker.io/library/python:3.13.18-slim-trixie
 
 export CONTAINER_SOCK LOCALSTACK_PORT STACK RUNTIME
+# Stops podman printing a notice that it hands "podman compose" to an external provider.
 export PODMAN_COMPOSE_WARNING_LOGS := false
 
 # Every AWS call made from here goes to LocalStack with throwaway credentials. Setting the

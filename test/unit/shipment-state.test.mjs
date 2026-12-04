@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { test } from "node:test";
 import { applyEvent, orderKey, statusOf } from "../../src/lib/shipment-state.mjs";
 import { awsError, fakeClient } from "./fakes.mjs";
@@ -98,21 +99,17 @@ function fakeStateTable() {
   };
 }
 
-// Deterministic shuffle (mulberry32), so a failure can be reproduced from the seed.
+/**
+ * A shuffle that can be repeated: each item is sorted by a hash of the seed and its position.
+ * Every seed gives a different order, and a failing seed gives the same order again.
+ * Math.random cannot be seeded, so it could not reproduce a failure.
+ */
 function shuffled(items, seed) {
-  let state = seed;
-  const random = () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const result = [...items];
-  for (let i = result.length - 1; i > 0; i--) {
-    const j = Math.floor(random() * (i + 1));
-    [result[i], result[j]] = [result[j], result[i]];
-  }
-  return result;
+  const sortKey = (index) => createHash("sha256").update(`${seed}:${index}`).digest("hex");
+  return items
+    .map((item, index) => ({ item, key: sortKey(index) }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+    .map(({ item }) => item);
 }
 
 test("any delivery order, with duplicates, ends in the same state", async () => {

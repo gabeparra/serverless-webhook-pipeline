@@ -243,8 +243,8 @@ Resources:
   # The roles are written out instead of using the SAM "Policies" shortcut. With the shortcut
   # SAM attaches AWSLambdaBasicExecutionRole (and AWSLambdaSQSQueueExecutionRole for an SQS
   # event), which allow their actions on every log group and every queue in the account.
-  # Declaring the log groups here is what lets each role name its own group, and it also
-  # gives the logs a retention period.
+  # Declaring the log groups here lets each role point at its own group, gives the logs a
+  # retention period, and removes them with the stack.
 
   IngestLogGroup:
     Type: AWS::Logs::LogGroup
