@@ -61,8 +61,9 @@ What I did because of this:
 - The SDK clients are created at module scope in each handler file, once per environment,
   so their connections are reused on warm invocations.
 - The signing secrets are fetched from SSM on the first request an environment handles and
-  cached in a module-level variable for five minutes (`src/lib/secrets.mjs`). One environment
-  handles one request at a time, so the cache needs no locking.
+  cached in a module-level variable for five minutes (`src/lib/secrets.mjs`). In the standard
+  model one environment handles one request at a time, and JavaScript runs my code on one
+  thread anyway, so the cache needs no locking.
 - The deployment package is 14 KB of my own code. The AWS SDK comes with the runtime. A
   small package and few imports keep the init phase short.
 - Nothing is kept in memory between invocations that matters. All state is in DynamoDB.
@@ -330,6 +331,11 @@ Four places where the result differs from my first sketch, and why:
   dev dependencies to 3.1105.0, the version inside the Lambda base image I tested with, so
   the unit tests at least run against what the functions got. TypeScript would also catch
   shape mistakes in the event objects that I currently catch with tests.
+- **The `overrides` entry in `package.json`:** `@aws-sdk/util-dynamodb`, the library that
+  converts between plain JavaScript values and DynamoDB's typed attribute format, has its
+  own version line (3.996.x). `lib-dynamodb` asks for it with a caret range, so npm would
+  install the newest 3.996 release, while the Lambda image has 3.996.7. The override holds
+  it at 3.996.7 so the host and the functions convert items the same way.
 
 ### 4.2 SAM template, deployed with plain CloudFormation commands
 
@@ -349,6 +355,9 @@ Four places where the result differs from my first sketch, and why:
 - **Why:** the LocalStack community image does not emulate HTTP APIs, and I wanted every
   line to have run. REST APIs also have the features a public webhook endpoint tends to
   need later (usage plans, request validation, WAF).
+- **Regional endpoint:** the default for a REST API is edge-optimized, which puts a
+  CloudFront distribution in front so that browsers around the world reach a nearby edge.
+  Webhook senders are servers, so I chose the simpler regional endpoint.
 - **At scale:** stage-level throttling so one carrier cannot use the whole account's
   request quota, WAF, a custom domain, access logs.
 
@@ -579,6 +588,12 @@ transaction spans them. Whatever order I choose, the function can die in between
 - **The partial batch test** reads the worker's log to show that the two good messages were
   in the same invocation as the poison message's first failure and were handled exactly
   once. Their state alone would not show it: reprocessing them would be a no-op.
+- **The delivery order test** shuffles its events by sorting them on a SHA-256 hash of the
+  seed and each position. `Math.random` cannot be seeded, so a failure it found could not
+  be reproduced. With the hash, a failing seed gives the same order every time.
+- **Template validation:** `cfn-lint`, AWS's linter for CloudFormation templates, which also
+  understands the SAM transform. It runs in a pinned Python image with a pinned version, so
+  the host needs no Python.
 
 ### 4.16 Running LocalStack with rootless podman
 
@@ -592,12 +607,40 @@ work without root:
 3. `DOCKER_HOST` points at that socket.
 
 The Makefile picks Docker when its daemon answers and podman otherwise, and finds the right
-socket. LocalStack is pinned to 4.14.0, the last 4.x release. The newer images, versioned
-by date, need an account token to start.
+socket. LocalStack is pinned to 4.14.0 (February 2026), the last release that starts
+without an account. From 2026.03.0 the image is versioned by date and needs an auth token,
+and the open-source repository was archived in March 2026. So the pin is also a limit:
+4.14.0 will not get fixes, and the lab depends on that image staying available.
 
 Also worth knowing: LocalStack returns queue URLs with its internal port. The SDK by
 default sends SQS requests to the host in the queue URL, so the host-side tools create
 their SQS client with `useQueueUrlAsEndpoint: false`.
+
+### 4.17 The smaller settings in the template
+
+None of these needed much debate, but each is a line I should be able to explain.
+
+- **On-demand capacity (`PAY_PER_REQUEST`).** No read and write capacity to plan, and it
+  costs nothing while idle. At steady high volume, provisioned capacity with auto scaling is
+  cheaper.
+- **Point-in-time recovery on.** Continuous backups that can restore the table to any second
+  of the last 35 days. The table is the only copy of the event history, so I want it. It is
+  billed by stored size. LocalStack accepts the setting, but I have never tried a restore.
+- **256 MB of memory.** Lambda gives CPU in proportion to memory. These functions parse a
+  little JSON and make a few SDK calls, so 256 MB is plenty. On AWS I would measure with
+  Lambda Power Tuning instead of guessing.
+- **`x86_64`.** arm64 (Graviton) is about 20% cheaper per GB-second, and with no native
+  dependencies my code would run there unchanged. I kept x86_64 because my machine is x86
+  and LocalStack runs the function containers natively on it. On AWS I would switch.
+- **10 second timeout for ingest and query.** They normally finish well under a second. Ten
+  seconds leaves room for SDK retries and stays below API Gateway's 29 second limit on a
+  REST integration.
+- **Batch size 10, batching window 1 second.** Ten is the default for SQS. The window lets
+  Lambda wait up to a second to fill a batch, so a burst becomes a few invocations instead
+  of one per message, at the cost of up to a second of latency.
+- **Log groups declared with 14 day retention.** Without them Lambda creates its log groups
+  on first use, with no expiry and outside the stack, so deleting the stack would leave them
+  behind. Declaring them also lets each role point at its own group with `GetAtt`.
 
 ## 5. Questions I expect, with honest answers
 
@@ -694,7 +737,8 @@ Decision 4.15.
 - Runtime `nodejs22.x`, ES modules, 14 KB deployment package, no bundled dependencies.
 - 20 resources in the template, 26 after the SAM transform.
 - 3 functions, 4 queues (2 work, 2 dead letter), 2 rules, 1 bus, 1 table with 1 index.
-- 77 unit tests, 22 integration tests. `make test` takes about two and a half minutes.
+- 77 unit tests, 22 integration tests. `make test` takes a little over two minutes once the
+  images are pulled.
 - LocalStack 4.14.0 community, AWS SDK for JavaScript 3.1105.0, `cfn-lint` 1.61.0.
 - Replay window 300 seconds. Secrets cache 5 minutes.
 - Template defaults: worker timeout 10 s, visibility timeout 60 s, `maxReceiveCount` 5,

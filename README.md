@@ -75,7 +75,7 @@ make test
 That one command lints the code, validates the template with `cfn-lint`, runs the unit
 tests, starts LocalStack, packages and deploys the stack with
 `aws cloudformation package` and `aws cloudformation deploy`, and runs the integration tests
-against it. On my machine it takes about two and a half minutes once the images are pulled
+against it. On my machine it takes a little over two minutes once the images are pulled
 (LocalStack, the Lambda Node.js 22 base image and a Python image for `cfn-lint`, about 1.7 GB
 together).
 
@@ -307,6 +307,8 @@ docs/INTERVIEW_NOTES.md    decisions, alternatives, and the AWS concepts from fi
 
 - **Emulator only.** Every run was on LocalStack 4.14.0 (community image). Nothing here has
   touched an AWS account, so nothing here is evidence of how it behaves on AWS.
+- **The emulator version is frozen.** 4.14.0 is the last LocalStack release that starts
+  without an account. Later images need an auth token, so this pin will not get fixes.
 - **IAM is not proven.** LocalStack community does not enforce IAM or resource policies. A
   missing permission in a role, or a mistake in the queue policies that let EventBridge
   send to SQS, would not have shown up. The roles are checked by `cfn-lint` and by a test
@@ -332,8 +334,8 @@ docs/INTERVIEW_NOTES.md    decisions, alternatives, and the AWS concepts from fi
 - **Event history is kept forever.** No TTL and no archive.
 - **All signing secrets share one parameter** and are rotated by hand.
 - **The functions use the SDK version the runtime ships**, which AWS updates on its own
-  schedule. The dev dependencies are pinned to the version in the Lambda base image I
-  tested with (3.1105.0).
+  schedule. The dev dependencies are pinned to the versions in the Lambda base image I
+  tested with (3.1105.0, and 3.996.7 for `@aws-sdk/util-dynamodb` through an npm override).
 - **No alarms, dashboards or tracing.** There are structured logs and nothing that watches
   them.
 - **The CI workflow has never run.** It is written for GitHub Actions and has not been
