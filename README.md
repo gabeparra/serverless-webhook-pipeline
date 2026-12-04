@@ -6,7 +6,7 @@ EventBridge to SQS-backed Lambda workers, and keeps a current-state view per shi
 duplicate and out-of-order deliveries cannot corrupt.
 
 **It has only ever run on [LocalStack](https://github.com/localstack/localstack), an AWS
-emulator, on my machine. I have not deployed it to an AWS account.** The template is written
+emulator. I have not deployed it to an AWS account.** The template is written
 for AWS and passes `cfn-lint`, but everything this README says "is proven" is proven against
 the emulator. [Limitations](#limitations) lists what that leaves open.
 
@@ -338,8 +338,8 @@ docs/INTERVIEW_NOTES.md    decisions, alternatives, and the AWS concepts from fi
   tested with (3.1105.0, and 3.996.7 for `@aws-sdk/util-dynamodb` through an npm override).
 - **No alarms, dashboards or tracing.** There are structured logs and nothing that watches
   them.
-- **The CI workflow has never run.** It is written for GitHub Actions and has not been
-  executed, because this repository has not been published.
+- The [CI workflow](.github/workflows/ci.yml) packages the same SAM template and exercises
+  the LocalStack deployment. Its jobs use emulated AWS services throughout.
 
 ## License
 
